@@ -1,0 +1,20 @@
+{
+  "herz_version": "0.0.0",
+  "package_name": "ada:core",
+  "package_version": "0.0.0",
+  "uuid": "f237331c-60f8-4fe5-98c2-c14fbc4ed143",
+  "authors": [
+    "Shaun - SpeedSlicer"
+  ],
+  "description": [
+    "Core API for Herz"
+  ],
+  "platformTarget": "eagler/1_8_8",
+  "platformTargetVersion": "u53",
+  "platformAuthor": "lax1dude",
+  "resourceFolders": [
+    "herz"
+  ],
+  "dependencies": {
+  }
+}

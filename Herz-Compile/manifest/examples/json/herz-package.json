@@ -1,0 +1,21 @@
+{
+  "herz_version": "0.0.0",
+  "package_name": "ada:example_package",
+  "package_version": "0.0.1",
+  "uuid": "eda3c056-927e-4218-a26b-e21596014c4f",
+  "authors": [
+    "Example Author"
+  ],
+  "description": [
+    "A mod for modders!!!"
+  ],
+  "platformTarget": "eagler/1_8_8",
+  "platformTargetVersion": "u53",
+  "platformAuthor": "lax1dude",
+  "resourceFolders": [
+    "herz"
+  ],
+  "dependencies": {
+    "ada:core": "f237331c-60f8-4fe5-98c2-c14fbc4ed143"
+  }
+}

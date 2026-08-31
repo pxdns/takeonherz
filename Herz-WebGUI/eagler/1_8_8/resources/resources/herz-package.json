@@ -1,0 +1,21 @@
+{
+  "herz_version": "0.0.0",
+  "package_name": "ada:webgui",
+  "package_version": "0.0.0",
+  "uuid": "0a383464-8b5e-484b-89c8-de2b36b58410",
+  "authors": [
+    "Shaun - SpeedSlicer"
+  ],
+  "description": [
+    "WebGUI API for Herz"
+  ],
+  "platformTarget": "eagler/1_8_8",
+  "platformTargetVersion": "u53",
+  "platformAuthor": "lax1dude",
+  "resourceFolders": [
+    "herz"
+  ],
+  "dependencies": {
+    "ada:core" : "f237331c-60f8-4fe5-98c2-c14fbc4ed143:0.0.0"
+  }
+}

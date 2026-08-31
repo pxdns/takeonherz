@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="GradleMigrationSettings" migrationVersion="1" />
+  <component name="GradleSettings">
+    <option name="linkedExternalProjectsSettings">
+      <GradleProjectSettings>
+        <compositeConfiguration>
+          <compositeBuild compositeDefinitionSource="SCRIPT">
+            <builds>
+              <build path="$PROJECT_DIR$/eagler/1_8_8" name="herz">
+                <projects>
+                  <project path="$PROJECT_DIR$/eagler/1_8_8" />
+                  <project path="$PROJECT_DIR$/eagler/1_8_8/common" />
+                  <project path="$PROJECT_DIR$/eagler/1_8_8/desktop" />
+                  <project path="$PROJECT_DIR$/eagler/1_8_8/teavm-js" />
+                  <project path="$PROJECT_DIR$/eagler/1_8_8/teavm-wasm_gc" />
+                </projects>
+              </build>
+            </builds>
+          </compositeBuild>
+        </compositeConfiguration>
+        <option name="externalProjectPath" value="$PROJECT_DIR$" />
+        <option name="modules">
+          <set>
+            <option value="$PROJECT_DIR$" />
+            <option value="$PROJECT_DIR$/eagler/1_8_8" />
+            <option value="$PROJECT_DIR$/eagler/1_8_8/common" />
+            <option value="$PROJECT_DIR$/eagler/1_8_8/desktop" />
+            <option value="$PROJECT_DIR$/eagler/1_8_8/teavm-js" />
+            <option value="$PROJECT_DIR$/eagler/1_8_8/teavm-wasm_gc" />
+          </set>
+        </option>
+        <option name="resolveExternalAnnotations" value="true" />
+        <option name="myGradleHome" value="" />
+      </GradleProjectSettings>
+    </option>
+  </component>
+</project>

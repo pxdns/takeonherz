@@ -1,0 +1,3 @@
+[submodule "eagler-source/eag-1_8"]
+	path = eagler-source/eag-1_8
+	url = https://github.com/Eaglercraft-Archive/EaglercraftX-1.8-workspace
