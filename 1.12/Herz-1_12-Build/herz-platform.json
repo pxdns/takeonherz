@@ -1,0 +1,12 @@
+{
+  "platform": "eagler/1_12_2",
+  "herzVersion": "0.0.0",
+  "version": "u1",
+  "author": "lax1dude",
+  "subplatforms": {
+    "desktop": "desktop",
+    "common": "",
+    "teavm-wasm_gc": "teavm-wasm_gc",
+    "teavm-js": "teavm-js"
+  }
+}

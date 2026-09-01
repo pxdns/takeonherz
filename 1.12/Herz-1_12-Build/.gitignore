@@ -1,0 +1,8 @@
+.gradle/
+build/
+eagler-source/
+teavm-js/javascript/classes.js
+teavm-js/javascript/classes.js.map
+teavm-js/javascript/*.epk
+teavm-wasm_gc/javascript/classes.wasm
+teavm-wasm_gc/javascript/classes.wasm.deobfuscator.wasm

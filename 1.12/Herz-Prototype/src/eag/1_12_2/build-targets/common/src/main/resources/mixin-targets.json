@@ -1,0 +1,6 @@
+{
+  "mixins": [
+    "net.ada.mixins.GuiScreenMixin",
+    "net.ada.mixins.MinecraftMixin"
+  ]
+}
