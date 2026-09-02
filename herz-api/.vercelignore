@@ -1,0 +1,6 @@
+# Dev-only — not needed in the deployed function bundle.
+certs
+scripts
+supabase
+README.md
+.env.example

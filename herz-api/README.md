@@ -1,0 +1,144 @@
+# herz-api
+
+The package registry for Herz. Vercel serverless functions backed by Supabase
+(Postgres + Storage).
+
+- **Reads** are public.
+- **Publishing / deleting** requires a per-author API key (`herz_…`), rate-limited.
+- **Artifacts** (jars / EPKs) are uploaded straight to Supabase Storage via a
+  signed URL, so they never pass through the API's request-body limit.
+
+## Endpoints
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/api/health` | — | Environment + DB wiring check |
+| `GET` | `/api/packages?name=&platform=&author=&page=&limit=` | — | List / search packages |
+| `POST` | `/api/packages` | API key (`publish`) | Publish a new package version |
+| `GET` | `/api/packages/:id` | — | Fetch by herz `uuid`, internal `id`, or `name@version` |
+| `GET` | `/api/packages/:id/download` | — | 302 redirect to the artifact |
+| `DELETE` | `/api/packages/:id` | API key (`delete`) or admin | Remove a version |
+| `GET` | `/api/keys` | admin | List API keys (metadata only) |
+| `POST` | `/api/keys` | admin | Mint a key — returned once |
+| `DELETE` | `/api/keys/:keyPrefixOrId` | admin | Revoke a key |
+
+`POST /api/packages` body (see `lib/validate.js` for the exact schema):
+
+```jsonc
+{
+  "package_name": "my-package",
+  "package_version": "1.0.0",
+  "herz_version": "0.1.0",
+  "uuid": "…herz uuid…",
+  "authors": ["lax1dude"],          // must include the API key's author
+  "description": ["line one"],
+  "platform_target": "eaglercraft",
+  "platform_target_version": "1.8.8",
+  "permissions": [],
+  "artifact_filename": "my-package-1.0.0.jar"  // optional; enables the upload slot
+}
+```
+
+When `artifact_filename` is present the `201` response includes:
+
+```jsonc
+"upload": { "method": "PUT", "url": "https://…signed…", "token": "…", "path": "…" }
+```
+
+`PUT` the file bytes to `upload.url`; afterwards it is served from the package's
+`download_url`.
+
+## First-time setup
+
+### 1. Supabase project
+
+1. Create a project at <https://supabase.com>.
+2. **SQL Editor → New query →** paste all of [`supabase/schema.sql`](supabase/schema.sql) → Run.
+   This creates the `packages`, `api_keys`, `rate_limits` tables, the
+   `check_rate_limit()` function, and the public `package-artifacts` storage bucket.
+3. **Project Settings → API**, copy:
+   - `Project URL` → `SUPABASE_URL`
+   - `service_role` secret → `SUPABASE_SERVICE_ROLE_KEY`
+
+### 2. Local env
+
+```sh
+cp .env.example .env
+# fill in SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+# generate an admin token:
+node -e "console.log('adm_'+require('crypto').randomBytes(32).toString('hex'))"
+# paste it as HERZ_ADMIN_TOKEN in .env
+
+npm install
+npm run check      # every line should say PASS
+npm run dev        # http://localhost:3000/api/health
+```
+
+### 3. Mint a publishing key
+
+```sh
+npm run mint-key -- --author lax1dude --scopes publish,delete
+# prints the herz_… key once — save it
+```
+
+Then:
+
+```sh
+curl -X POST http://localhost:3000/api/packages \
+  -H "Authorization: Bearer herz_…" \
+  -H "Content-Type: application/json" \
+  -d '{"package_name":"demo","package_version":"1.0.0","herz_version":"0.1.0","uuid":"demo-uuid","authors":["lax1dude"]}'
+```
+
+## Deploy to Vercel
+
+```sh
+npm i -g vercel        # or: npx vercel
+vercel link            # pick / create the project (root dir = this folder)
+
+# set env vars for Production (repeat with `preview` / `development` as needed):
+vercel env add SUPABASE_URL production
+vercel env add SUPABASE_SERVICE_ROLE_KEY production
+vercel env add HERZ_ADMIN_TOKEN production
+vercel env add HERZ_ARTIFACT_BUCKET production   # value: package-artifacts
+
+vercel --prod
+```
+
+After deploy, `GET https://<deployment>/api/health` should return `{"ok":true}`.
+Mint production keys against the live URL with the admin token, or run
+`vercel env pull .env` and use `npm run mint-key` locally against the same DB.
+
+## Layout
+
+```
+api/            serverless functions (one file = one route)
+lib/            shared: supabase client, http helpers, auth, validation, rate limit
+scripts/        dev-server.mjs (local), mint-key.mjs, check.mjs
+supabase/       schema.sql — run once in the SQL editor
+```
+
+## Behind a TLS-intercepting firewall (e.g. school/corporate network)
+
+If `npm run check` shows `TypeError: fetch failed` / `SELF_SIGNED_CERT_IN_CHAIN`
+but `curl` works, Node isn't trusting the network's proxy CA. Export it once:
+
+```sh
+mkdir -p herz-api/certs
+security find-certificate -a -c "Knox" -p /Library/Keychains/System.keychain \
+  > herz-api/certs/extra-ca.pem   # adjust the -c match to your proxy's CA name
+```
+
+`certs/` is gitignored. `scripts/run.mjs` auto-loads `certs/extra-ca.pem` as
+`NODE_EXTRA_CA_CERTS`, so `npm run dev|check|mint-key` then just work. Vercel's
+cloud has no such proxy, so production is unaffected.
+
+## Notes / limits
+
+- Rate limits are token buckets in Postgres (`rate_limits` row per bucket); they
+  **fail open** if the DB call errors. Tune the numbers in `api/*` (`limit(...)`).
+- Package versions are immutable — re-publishing `name@version` returns `409`.
+- Deleting a package best-effort removes its stored artifact.
+- API keys are stored as SHA-256 hashes; the raw key is shown only at creation.
+- The `rate_limits` table grows one row per distinct bucket; add a periodic
+  cleanup (e.g. a Supabase cron deleting rows older than a day) if it matters.

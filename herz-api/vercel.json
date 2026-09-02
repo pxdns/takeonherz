@@ -1,10 +1,7 @@
 {
   "rewrites": [
-    { "source": "/api/packages/:id", "destination": "/api/packages/[id]" }
-  ],
-  "env": {
-    "SUPABASE_URL": "@supabase_url",
-    "SUPABASE_SERVICE_ROLE_KEY": "@supabase_service_role_key",
-    "HERZ_PUBLISH_TOKEN": "@herz_publish_token"
-  }
+    { "source": "/api/packages/:id/download", "destination": "/api/packages/[id]/download" },
+    { "source": "/api/packages/:id", "destination": "/api/packages/[id]" },
+    { "source": "/api/keys/:key", "destination": "/api/keys/[key]" }
+  ]
 }

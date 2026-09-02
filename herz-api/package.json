@@ -3,7 +3,13 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "scripts": {
+    "dev": "node --env-file=.env scripts/run.mjs scripts/dev-server.mjs",
+    "mint-key": "node --env-file=.env scripts/run.mjs scripts/mint-key.mjs",
+    "check": "node --env-file=.env scripts/run.mjs scripts/check.mjs"
+  },
   "dependencies": {
-    "@supabase/supabase-js": "^2.45.0"
+    "@supabase/supabase-js": "^2.45.0",
+    "zod": "^3.23.8"
   }
 }

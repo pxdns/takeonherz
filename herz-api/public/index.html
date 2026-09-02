@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Herz API</title>
+<meta name="description" content="The package registry for Herz — publish, discover, and download Eaglercraft client packages.">
+<style>
+  :root {
+    --bg: #ffffff;
+    --fg: #1f2328;
+    --muted: #59636e;
+    --border: #d1d9e0;
+    --border-strong: #b7bfc7;
+    --code-bg: #f6f8fa;
+    --code-fg: #1f2328;
+    --sidebar-bg: #ffffff;
+    --hover: #f3f4f6;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117;
+      --fg: #e6edf3;
+      --muted: #9198a1;
+      --border: #2a313c;
+      --border-strong: #3d444d;
+      --code-bg: #161b22;
+      --code-fg: #e6edf3;
+      --sidebar-bg: #0d1117;
+      --hover: #161b22;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.6;
+  }
+  a { color: inherit; text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--border-strong); }
+  a:hover { text-decoration-color: currentColor; }
+
+  .wrap { max-width: 1120px; margin: 0 auto; display: grid; grid-template-columns: 240px 1fr; gap: 48px; padding: 0 24px; }
+
+  /* Sidebar */
+  aside {
+    position: sticky; top: 0; align-self: start;
+    height: 100vh; overflow-y: auto;
+    padding: 40px 0 40px;
+    background: var(--sidebar-bg);
+  }
+  aside .brand { font-weight: 600; font-size: 15px; letter-spacing: .01em; margin-bottom: 4px; }
+  aside .brand a { text-decoration: none; }
+  aside .tag { color: var(--muted); font-size: 12.5px; margin-bottom: 24px; }
+  nav ul { list-style: none; margin: 0 0 20px; padding: 0; }
+  nav > ul > li { margin: 0; }
+  nav a {
+    display: block; padding: 4px 0; font-size: 13.5px; color: var(--muted);
+    text-decoration: none; border-left: 2px solid transparent; padding-left: 12px; margin-left: -14px;
+  }
+  nav a:hover { color: var(--fg); }
+  nav a.section { color: var(--fg); font-weight: 600; margin-top: 18px; text-transform: uppercase; font-size: 11px; letter-spacing: .06em; }
+  nav a.sub { padding-left: 24px; }
+
+  /* Content */
+  main { padding: 40px 0 120px; min-width: 0; }
+  main h1 { font-size: 30px; margin: 0 0 8px; letter-spacing: -.01em; }
+  main .lede { color: var(--muted); font-size: 17px; margin: 0 0 28px; }
+  section { border-top: 1px solid var(--border); padding-top: 36px; margin-top: 36px; }
+  section:first-of-type { border-top: 0; padding-top: 0; margin-top: 0; }
+  h2 { font-size: 21px; margin: 0 0 14px; letter-spacing: -.01em; }
+  h3 { font-size: 15.5px; margin: 28px 0 10px; font-family: var(--mono); font-weight: 600; }
+  p { margin: 0 0 14px; }
+  ul.body, ol.body { margin: 0 0 14px; padding-left: 22px; }
+  ul.body li, ol.body li { margin: 4px 0; }
+
+  code {
+    font-family: var(--mono); font-size: 85%;
+    background: var(--code-bg); border: 1px solid var(--border);
+    padding: .12em .4em; border-radius: 4px;
+  }
+  pre {
+    background: var(--code-bg); border: 1px solid var(--border);
+    border-radius: 6px; padding: 14px 16px; overflow-x: auto;
+    font-family: var(--mono); font-size: 13px; line-height: 1.55;
+    position: relative; margin: 0 0 16px;
+  }
+  pre code { background: none; border: 0; padding: 0; font-size: inherit; }
+  pre .copy {
+    position: absolute; top: 8px; right: 8px;
+    font-family: var(--sans); font-size: 11px; color: var(--muted);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    padding: 2px 7px; cursor: pointer; opacity: 0; transition: opacity .12s;
+  }
+  pre:hover .copy { opacity: 1; }
+  pre .copy:hover { color: var(--fg); }
+
+  .ep { display: flex; align-items: baseline; gap: 10px; font-family: var(--mono); font-size: 14px; margin: 26px 0 10px; flex-wrap: wrap; }
+  .m { font-size: 11px; font-weight: 700; letter-spacing: .05em; border: 1px solid var(--border-strong); border-radius: 4px; padding: 2px 6px; }
+  .path { word-break: break-all; }
+  .auth-note { font-family: var(--sans); font-size: 12px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 9px; }
+
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; margin: 0 0 16px; display: block; overflow-x: auto; }
+  th, td { border: 1px solid var(--border); padding: 7px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--code-bg); font-weight: 600; }
+  td code { font-size: 92%; }
+
+  .status { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); margin-bottom: 24px; font-family: var(--mono); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .status.up .dot { background: #1f883d; }
+  .status.down .dot { background: #cf222e; }
+
+  footer { border-top: 1px solid var(--border); margin-top: 48px; padding-top: 20px; color: var(--muted); font-size: 12.5px; }
+
+  @media (max-width: 860px) {
+    .wrap { grid-template-columns: 1fr; gap: 0; }
+    aside { position: static; height: auto; overflow: visible; padding: 32px 0 0; border-bottom: 1px solid var(--border); }
+    nav a.section:first-of-type { margin-top: 8px; }
+    main { padding-top: 28px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <aside>
+    <div class="brand"><a href="#top">Herz API</a></div>
+    <div class="tag">Package registry</div>
+    <nav>
+      <ul>
+        <li><a class="section" href="#overview">Guide</a></li>
+        <li><a href="#overview">Overview</a></li>
+        <li><a href="#base-url">Base URL</a></li>
+        <li><a href="#auth">Authentication</a></li>
+        <li><a href="#rate-limits">Rate limits</a></li>
+        <li><a href="#errors">Errors</a></li>
+
+        <li><a class="section" href="#packages">Packages</a></li>
+        <li><a class="sub" href="#list">List &amp; search</a></li>
+        <li><a class="sub" href="#get">Get one</a></li>
+        <li><a class="sub" href="#publish">Publish</a></li>
+        <li><a class="sub" href="#artifacts">Artifact upload</a></li>
+        <li><a class="sub" href="#download">Download</a></li>
+        <li><a class="sub" href="#delete">Delete</a></li>
+
+        <li><a class="section" href="#keys">API keys</a></li>
+        <li><a class="sub" href="#keys-mint">Mint</a></li>
+        <li><a class="sub" href="#keys-list">List</a></li>
+        <li><a class="sub" href="#keys-revoke">Revoke</a></li>
+
+        <li><a class="section" href="#health">Health</a></li>
+      </ul>
+    </nav>
+  </aside>
+
+  <main id="top">
+    <h1>Herz API</h1>
+    <p class="lede">The package registry for Herz — publish, discover, and download Eaglercraft client packages.</p>
+    <div class="status" id="status"><span class="dot"></span><span id="status-text">checking status…</span></div>
+
+    <section id="overview">
+      <h2>Overview</h2>
+      <p>The Herz API stores <strong>package metadata</strong> in Postgres and <strong>package artifacts</strong> (jars / EPKs) in object storage. Reads are public; publishing and deleting require an API key.</p>
+      <ul class="body">
+        <li>Responses are JSON. Request bodies must be <code>Content-Type: application/json</code>.</li>
+        <li>A package is identified by <code>name@version</code>, by its Herz <code>uuid</code>, or by its internal id.</li>
+        <li>Published versions are <strong>immutable</strong> — re-publishing <code>name@version</code> returns <code>409</code>. Publish a new version instead.</li>
+        <li>CORS is open (<code>*</code>) for all endpoints.</li>
+      </ul>
+    </section>
+
+    <section id="base-url">
+      <h2>Base URL</h2>
+      <pre><code>https://herz-api-gilt.vercel.app</code><button class="copy">copy</button></pre>
+      <p>All paths below are relative to this. Every example uses it directly.</p>
+    </section>
+
+    <section id="auth">
+      <h2>Authentication</h2>
+      <p>Two credential types, both sent as a bearer token:</p>
+      <table>
+        <tr><th>Token</th><th>Prefix</th><th>Used for</th></tr>
+        <tr><td>API key</td><td><code>herz_…</code></td><td>Publishing and deleting packages. Scoped <code>publish</code> and/or <code>delete</code>. Tied to one author name.</td></tr>
+        <tr><td>Admin token</td><td><code>adm_…</code></td><td>Minting / listing / revoking API keys. Also allowed to delete any package.</td></tr>
+      </table>
+      <pre><code>Authorization: Bearer herz_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</code><button class="copy">copy</button></pre>
+      <p>An API key may only publish a package whose <code>authors</code> array contains that key's author name — otherwise the request is rejected with <code>403</code>. Keys are stored as hashes; the raw value is shown only once, at creation.</p>
+    </section>
+
+    <section id="rate-limits">
+      <h2>Rate limits</h2>
+      <p>Token buckets, applied per API key for writes and per client IP for reads. Exceeding a bucket returns <code>429</code>. Limiting fails open — a storage error never blocks a request.</p>
+      <table>
+        <tr><th>Action</th><th>Burst</th><th>Refill</th><th>Key</th></tr>
+        <tr><td>Reads (<code>GET</code>)</td><td>120</td><td>+1 / second</td><td>client IP</td></tr>
+        <tr><td>Publish</td><td>30</td><td>+1 / 20 seconds</td><td>API key</td></tr>
+        <tr><td>Delete</td><td>20</td><td>+1 / 30 seconds</td><td>API key</td></tr>
+      </table>
+    </section>
+
+    <section id="errors">
+      <h2>Errors</h2>
+      <p>Errors are JSON with an <code>error</code> string. Validation failures add a <code>details</code> array.</p>
+      <pre><code>{ "error": "Validation failed", "details": [
+  { "path": "package_name", "message": "invalid package_name" }
+] }</code><button class="copy">copy</button></pre>
+      <table>
+        <tr><th>Status</th><th>Meaning</th></tr>
+        <tr><td><code>400</code></td><td>Malformed JSON or schema validation failed</td></tr>
+        <tr><td><code>401</code></td><td>Missing / unknown / revoked credential</td></tr>
+        <tr><td><code>403</code></td><td>Credential valid but lacks the scope or author rights</td></tr>
+        <tr><td><code>404</code></td><td>No such package / key</td></tr>
+        <tr><td><code>405</code></td><td>Method not supported on this path</td></tr>
+        <tr><td><code>409</code></td><td>That <code>name@version</code> already exists</td></tr>
+        <tr><td><code>429</code></td><td>Rate limit exceeded</td></tr>
+        <tr><td><code>500</code></td><td>Server / database error</td></tr>
+      </table>
+    </section>
+
+    <section id="packages">
+      <h2>Packages</h2>
+
+      <div class="ep" id="list"><span class="m">GET</span><span class="path">/api/packages</span><span class="auth-note">public</span></div>
+      <p>List packages, newest first. All query parameters are optional.</p>
+      <table>
+        <tr><th>Param</th><th>Type</th><th>Notes</th></tr>
+        <tr><td><code>name</code></td><td>string</td><td>Substring match on package name</td></tr>
+        <tr><td><code>platform</code></td><td>string</td><td>Exact match on <code>platform_target</code></td></tr>
+        <tr><td><code>author</code></td><td>string</td><td>Packages listing this author</td></tr>
+        <tr><td><code>limit</code></td><td>integer</td><td>1–100, default 20</td></tr>
+        <tr><td><code>page</code></td><td>integer</td><td>1-based, default 1</td></tr>
+      </table>
+      <pre><code>curl "https://herz-api-gilt.vercel.app/api/packages?platform=eaglercraft&amp;limit=10"</code><button class="copy">copy</button></pre>
+      <pre><code>{
+  "packages": [
+    {
+      "id": "2dd9f557-7c43-48f3-b9ea-1a1e94b54525",
+      "package_name": "my-pkg",
+      "package_version": "1.0.0",
+      "herz_version": "0.1.0",
+      "uuid": "my-uuid-1234",
+      "authors": ["pxdns"],
+      "description": [],
+      "platform_target": "eaglercraft",
+      "platform_target_version": "1.8.8",
+      "platform_author": null,
+      "permissions": [],
+      "download_url": null,
+      "published_at": "2026-09-01T23:44:21.708Z"
+    }
+  ],
+  "page": 1,
+  "limit": 10
+}</code><button class="copy">copy</button></pre>
+
+      <div class="ep" id="get"><span class="m">GET</span><span class="path">/api/packages/:id</span><span class="auth-note">public</span></div>
+      <p><code>:id</code> is <code>name@version</code>, a Herz <code>uuid</code>, or an internal id. Returns the full record, including the stored <code>manifest</code>.</p>
+      <pre><code>curl "https://herz-api-gilt.vercel.app/api/packages/my-pkg@1.0.0"</code><button class="copy">copy</button></pre>
+      <pre><code>{ "package": { "id": "…", "package_name": "my-pkg", "manifest": { … }, … } }</code><button class="copy">copy</button></pre>
+
+      <div class="ep" id="publish"><span class="m">POST</span><span class="path">/api/packages</span><span class="auth-note">API key · publish</span></div>
+      <p>Register a new package version. The body is validated strictly — unknown top-level fields are rejected.</p>
+      <table>
+        <tr><th>Field</th><th>Required</th><th>Rules</th></tr>
+        <tr><td><code>package_name</code></td><td>yes</td><td>1–64 chars, <code>[a-z0-9._-]</code>, must start &amp; end alphanumeric</td></tr>
+        <tr><td><code>package_version</code></td><td>yes</td><td>1–64 chars, <code>[A-Za-z0-9.+_-]</code>, starts alphanumeric</td></tr>
+        <tr><td><code>herz_version</code></td><td>yes</td><td>same rules as <code>package_version</code></td></tr>
+        <tr><td><code>uuid</code></td><td>yes</td><td>4–128 chars — the Herz package uuid</td></tr>
+        <tr><td><code>authors</code></td><td>yes</td><td>1–32 strings; must include your API key's author</td></tr>
+        <tr><td><code>description</code></td><td>no</td><td>array of strings (lines); default <code>[]</code></td></tr>
+        <tr><td><code>platform_target</code></td><td>no</td><td>≤ 80 chars</td></tr>
+        <tr><td><code>platform_target_version</code></td><td>no</td><td>≤ 80 chars</td></tr>
+        <tr><td><code>platform_author</code></td><td>no</td><td>≤ 80 chars</td></tr>
+        <tr><td><code>permissions</code></td><td>no</td><td>array of strings; default <code>[]</code></td></tr>
+        <tr><td><code>artifact_filename</code></td><td>no</td><td><code>[A-Za-z0-9._-]</code>, ≤ 120 chars — enables the upload slot</td></tr>
+        <tr><td><code>manifest</code></td><td>no</td><td>arbitrary object; stored verbatim. If omitted, the whole body is stored.</td></tr>
+      </table>
+      <pre><code>curl -X POST "https://herz-api-gilt.vercel.app/api/packages" \
+  -H "Authorization: Bearer herz_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "package_name": "my-pkg",
+    "package_version": "1.0.0",
+    "herz_version": "0.1.0",
+    "uuid": "my-uuid-1234",
+    "authors": ["pxdns"],
+    "description": ["A demo package."],
+    "platform_target": "eaglercraft",
+    "platform_target_version": "1.8.8"
+  }'</code><button class="copy">copy</button></pre>
+      <p><code>201 Created</code>:</p>
+      <pre><code>{ "package": { "id": "…", "package_name": "my-pkg", … }, "upload": null }</code><button class="copy">copy</button></pre>
+
+      <div class="ep" id="artifacts"><span class="m">FLOW</span><span class="path">Uploading an artifact</span></div>
+      <ol class="body">
+        <li>Include <code>"artifact_filename"</code> in the publish body.</li>
+        <li>The <code>201</code> response's <code>upload</code> object contains a signed <code>PUT</code> URL.</li>
+        <li><code>PUT</code> the raw file bytes to <code>upload.url</code>.</li>
+        <li>The file is then served publicly from the package's <code>download_url</code>.</li>
+      </ol>
+      <pre><code>// publish response
+"upload": {
+  "method": "PUT",
+  "url": "https://…supabase.co/storage/v1/object/upload/sign/…",
+  "token": "…",
+  "path": "my-uuid-1234/1.0.0/my-pkg-1.0.0.jar"
+}</code><button class="copy">copy</button></pre>
+      <pre><code>curl -X PUT "&lt;upload.url&gt;" \
+  -H "Content-Type: application/java-archive" \
+  --data-binary @./my-pkg-1.0.0.jar</code><button class="copy">copy</button></pre>
+
+      <div class="ep" id="download"><span class="m">GET</span><span class="path">/api/packages/:id/download</span><span class="auth-note">public</span></div>
+      <p><code>302</code> redirect to the artifact. <code>404</code> if the package has no artifact.</p>
+      <pre><code>curl -L "https://herz-api-gilt.vercel.app/api/packages/my-pkg@1.0.0/download" -o my-pkg.jar</code><button class="copy">copy</button></pre>
+
+      <div class="ep" id="delete"><span class="m">DELETE</span><span class="path">/api/packages/:id</span><span class="auth-note">API key · delete &nbsp;/&nbsp; admin</span></div>
+      <p>Removes the version and best-effort deletes its stored artifact. A <code>herz_</code> key must have the <code>delete</code> scope <em>and</em> be an author of the package; the admin token may delete anything.</p>
+      <pre><code>curl -X DELETE "https://herz-api-gilt.vercel.app/api/packages/my-pkg@1.0.0" \
+  -H "Authorization: Bearer herz_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"</code><button class="copy">copy</button></pre>
+      <pre><code>{ "deleted": "2dd9f557-7c43-48f3-b9ea-1a1e94b54525" }</code><button class="copy">copy</button></pre>
+    </section>
+
+    <section id="keys">
+      <h2>API keys</h2>
+      <p>All key endpoints require the admin token.</p>
+
+      <div class="ep" id="keys-mint"><span class="m">POST</span><span class="path">/api/keys</span><span class="auth-note">admin</span></div>
+      <table>
+        <tr><th>Field</th><th>Required</th><th>Rules</th></tr>
+        <tr><td><code>author</code></td><td>yes</td><td>1–80 chars — the identity this key publishes as</td></tr>
+        <tr><td><code>scopes</code></td><td>no</td><td>array of <code>"publish"</code> / <code>"delete"</code>; default <code>["publish"]</code></td></tr>
+        <tr><td><code>note</code></td><td>no</td><td>≤ 200 chars, free text</td></tr>
+      </table>
+      <pre><code>curl -X POST "https://herz-api-gilt.vercel.app/api/keys" \
+  -H "Authorization: Bearer adm_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" \
+  -H "Content-Type: application/json" \
+  -d '{ "author": "pxdns", "scopes": ["publish", "delete"], "note": "laptop" }'</code><button class="copy">copy</button></pre>
+      <pre><code>{
+  "key": "herz_a24a0970…",        // shown once — store it now
+  "record": { "id": "…", "author": "pxdns", "key_prefix": "herz_a24a0970", "scopes": ["publish","delete"] }
+}</code><button class="copy">copy</button></pre>
+
+      <div class="ep" id="keys-list"><span class="m">GET</span><span class="path">/api/keys</span><span class="auth-note">admin</span></div>
+      <p>Metadata only — the secret is never returned.</p>
+      <pre><code>curl "https://herz-api-gilt.vercel.app/api/keys" \
+  -H "Authorization: Bearer adm_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"</code><button class="copy">copy</button></pre>
+
+      <div class="ep" id="keys-revoke"><span class="m">DELETE</span><span class="path">/api/keys/:keyPrefixOrId</span><span class="auth-note">admin</span></div>
+      <p>Pass the <code>herz_xxxxxxxx</code> prefix or the internal id. Revocation is permanent.</p>
+      <pre><code>curl -X DELETE "https://herz-api-gilt.vercel.app/api/keys/herz_a24a0970" \
+  -H "Authorization: Bearer adm_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"</code><button class="copy">copy</button></pre>
+    </section>
+
+    <section id="health">
+      <h2>Health</h2>
+      <div class="ep"><span class="m">GET</span><span class="path">/api/health</span><span class="auth-note">public</span></div>
+      <p><code>200</code> with <code>{ "ok": true }</code> when environment, database, rate-limit function and artifact bucket all check out; <code>503</code> otherwise.</p>
+      <pre><code>{ "ok": true, "checks": {
+  "supabase_env": true, "admin_token_env": true,
+  "db": true, "rate_limit_fn": true, "artifact_bucket": true
+} }</code><button class="copy">copy</button></pre>
+    </section>
+
+    <footer>
+      Herz — a package and build system for multi-version Eaglercraft/Minecraft projects.
+    </footer>
+  </main>
+</div>
+
+<script>
+  // Copy buttons
+  for (const btn of document.querySelectorAll('pre .copy')) {
+    btn.addEventListener('click', () => {
+      const code = btn.parentElement.querySelector('code').innerText;
+      navigator.clipboard.writeText(code).then(() => {
+        const t = btn.textContent; btn.textContent = 'copied';
+        setTimeout(() => (btn.textContent = t), 1200);
+      });
+    });
+  }
+
+  // Live status
+  const el = document.getElementById('status');
+  const txt = document.getElementById('status-text');
+  fetch('/api/health').then(r => r.json().then(j => ({ r, j }))).then(({ r, j }) => {
+    if (r.ok && j.ok) { el.classList.add('up'); txt.textContent = 'operational'; }
+    else { el.classList.add('down'); txt.textContent = 'degraded'; }
+  }).catch(() => { el.classList.add('down'); txt.textContent = 'unreachable'; });
+</script>
+</body>
+</html>

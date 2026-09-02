@@ -1,0 +1,5 @@
+# The Vercel project only deploys the herz-api service.
+# Everything else in this monorepo (platform builds, prototype, stubs) is huge
+# and irrelevant to the API — exclude it all.
+/*
+!/herz-api

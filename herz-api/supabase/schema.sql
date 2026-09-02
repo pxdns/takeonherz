@@ -1,7 +1,11 @@
--- Run this in the Supabase SQL editor to set up the packages table.
+-- Herz API schema. Run this whole file in the Supabase SQL editor.
+-- Safe to re-run: every statement is idempotent.
 
 create extension if not exists "pgcrypto";
 
+-- ---------------------------------------------------------------------------
+-- packages
+-- ---------------------------------------------------------------------------
 create table if not exists packages (
   id              uuid primary key default gen_random_uuid(),
   package_name    text not null,
@@ -16,28 +20,97 @@ create table if not exists packages (
   permissions     text[] not null default '{}',
   download_url    text,
   manifest        jsonb,
+  published_by    uuid,
   published_at    timestamptz not null default now()
 );
 
--- Prevent duplicate name+version pairs
+alter table packages add column if not exists published_by uuid;
+
 create unique index if not exists packages_name_version_idx
   on packages (package_name, package_version);
-
--- Fast lookup by herz uuid
 create index if not exists packages_uuid_idx on packages (uuid);
-
--- Search by platform
 create index if not exists packages_platform_idx on packages (platform_target);
-
--- Full-text search on package name
 create index if not exists packages_name_fts_idx
   on packages using gin (to_tsvector('english', package_name));
 
--- Enable Row Level Security but allow all reads; writes are service-role only.
 alter table packages enable row level security;
+drop policy if exists "Public read" on packages;
+create policy "Public read" on packages for select using (true);
+-- Writes go through the API with the service role key, which bypasses RLS.
 
-create policy "Public read" on packages
-  for select using (true);
+-- ---------------------------------------------------------------------------
+-- api_keys  (publish / delete credentials, one per author identity)
+-- ---------------------------------------------------------------------------
+create table if not exists api_keys (
+  id            uuid primary key default gen_random_uuid(),
+  author        text not null,
+  key_prefix    text not null,
+  key_hash      text not null unique,
+  scopes        text[] not null default '{publish}',
+  note          text,
+  created_at    timestamptz not null default now(),
+  last_used_at  timestamptz,
+  revoked_at    timestamptz
+);
+create index if not exists api_keys_prefix_idx on api_keys (key_prefix);
 
--- Inserts/updates/deletes are blocked for anon/authenticated roles.
--- The API uses the service role key, which bypasses RLS.
+alter table api_keys enable row level security;
+-- No policies: anon/authenticated get nothing. Service role bypasses RLS.
+
+-- ---------------------------------------------------------------------------
+-- rate_limits  (token-bucket state; see check_rate_limit below)
+-- ---------------------------------------------------------------------------
+create table if not exists rate_limits (
+  bucket      text primary key,
+  tokens      integer not null,
+  updated_at  timestamptz not null default now()
+);
+
+alter table rate_limits enable row level security;
+
+-- Atomically consume one token from `p_bucket`. Returns true if allowed.
+-- Capacity p_max, refilling one token every p_refill_seconds.
+create or replace function check_rate_limit(
+  p_bucket text,
+  p_max integer,
+  p_refill_seconds numeric
+) returns boolean
+language plpgsql
+as $$
+declare
+  v_tokens  integer;
+  v_updated timestamptz;
+  v_refill  integer;
+begin
+  select tokens, updated_at into v_tokens, v_updated
+  from rate_limits where bucket = p_bucket for update;
+
+  if not found then
+    insert into rate_limits (bucket, tokens, updated_at)
+    values (p_bucket, p_max - 1, now())
+    on conflict (bucket) do nothing;
+    return true;
+  end if;
+
+  v_refill := floor(extract(epoch from (now() - v_updated)) / p_refill_seconds);
+  if v_refill > 0 then
+    v_tokens  := least(p_max, v_tokens + v_refill);
+    v_updated := v_updated + make_interval(secs => v_refill * p_refill_seconds);
+  end if;
+
+  if v_tokens <= 0 then
+    update rate_limits set tokens = v_tokens, updated_at = v_updated where bucket = p_bucket;
+    return false;
+  end if;
+
+  update rate_limits set tokens = v_tokens - 1, updated_at = v_updated where bucket = p_bucket;
+  return true;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- storage bucket for package artifacts (public read, signed-URL writes)
+-- ---------------------------------------------------------------------------
+insert into storage.buckets (id, name, public)
+values ('package-artifacts', 'package-artifacts', true)
+on conflict (id) do update set public = true;
