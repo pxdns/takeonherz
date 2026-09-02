@@ -2,6 +2,8 @@
   "rewrites": [
     { "source": "/api/packages/:id/download", "destination": "/api/packages/[id]/download" },
     { "source": "/api/packages/:id", "destination": "/api/packages/[id]" },
-    { "source": "/api/keys/:key", "destination": "/api/keys/[key]" }
+    { "source": "/api/keys/:key", "destination": "/api/keys/[key]" },
+    { "source": "/api/builds/:id/download", "destination": "/api/builds/[id]/download" },
+    { "source": "/api/builds/:id", "destination": "/api/builds/[id]" }
   ]
 }

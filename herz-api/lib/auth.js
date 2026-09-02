@@ -32,6 +32,18 @@ export function requireAdmin(req) {
   if (!isAdminRequest(req)) throw new HttpError(401, "Admin token required");
 }
 
+/**
+ * Throws 401 unless the request carries the shared worker token — used by the
+ * GitHub Actions build runner to report status back. The admin token also works.
+ */
+export function requireWorker(req) {
+  const token = bearer(req);
+  const expected = process.env.HERZ_WORKER_TOKEN;
+  if (!expected) throw new HttpError(500, "HERZ_WORKER_TOKEN is not configured");
+  if (token && (safeEqual(token, expected) || isAdminRequest(req))) return;
+  throw new HttpError(401, "Worker token required");
+}
+
 export function hashKey(key) {
   return createHash("sha256").update(key).digest("hex");
 }

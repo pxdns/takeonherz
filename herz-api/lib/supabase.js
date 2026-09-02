@@ -27,3 +27,4 @@ export function hasSupabaseConfig() {
 }
 
 export const ARTIFACT_BUCKET = process.env.HERZ_ARTIFACT_BUCKET || "package-artifacts";
+export const BUILD_BUCKET = process.env.HERZ_BUILD_BUCKET || "build-artifacts";

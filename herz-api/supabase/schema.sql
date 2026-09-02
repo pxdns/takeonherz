@@ -119,8 +119,39 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- storage bucket for package artifacts (public read, signed-URL writes)
+-- builds  (compile jobs run by the GitHub Actions worker)
+-- ---------------------------------------------------------------------------
+create table if not exists builds (
+  id            uuid primary key default gen_random_uuid(),
+  platform      text not null,                    -- e.g. eagler/1_12_2
+  subplatforms  text[] not null default '{}',     -- e.g. {teavm-js}
+  packages      text[] not null default '{}',     -- {"uuid:version", ...}
+  platform_dir  text,                             -- optional override, e.g. 1.12/Herz-1_12-Build
+  gradle_task   text,                             -- optional override, default "build"
+  artifact_glob text,                             -- optional override for artifact discovery
+  status        text not null default 'queued',   -- queued|running|done|failed
+  logs          text,
+  artifact_url  text,
+  error         text,
+  requested_by  uuid,                             -- api_keys.id
+  dispatched_at timestamptz,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+create index if not exists builds_status_idx on builds (status);
+create index if not exists builds_created_idx on builds (created_at desc);
+
+alter table builds enable row level security;
+drop policy if exists "Public read builds" on builds;
+create policy "Public read builds" on builds for select using (true);
+
+-- ---------------------------------------------------------------------------
+-- storage buckets (public read, signed-URL writes)
 -- ---------------------------------------------------------------------------
 insert into storage.buckets (id, name, public)
 values ('package-artifacts', 'package-artifacts', true)
+on conflict (id) do update set public = true;
+
+insert into storage.buckets (id, name, public)
+values ('build-artifacts', 'build-artifacts', true)
 on conflict (id) do update set public = true;

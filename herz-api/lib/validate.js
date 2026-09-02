@@ -72,6 +72,35 @@ export const mintKeySchema = z
   })
   .strict();
 
+// "<uuid>:<version>"  or  "<namespace:name>:<version>" — permissive, worker resolves it.
+const depRefRe = /^[a-zA-Z0-9][a-zA-Z0-9._:/-]{2,200}$/;
+
+export const buildSchema = z
+  .object({
+    platform: z.string().regex(platformRe, "invalid platform"),
+    subplatforms: z
+      .array(z.enum(["common", "teavm-js", "teavm-wasm_gc", "desktop"]))
+      .min(1)
+      .default(["teavm-js"]),
+    packages: z.array(z.string().regex(depRefRe)).min(1).max(128),
+    // Optional overrides so the workflow needn't be edited per platform.
+    platform_dir: z.string().max(200).regex(/^[a-zA-Z0-9._/-]+$/).optional(),
+    gradle_task: z.string().max(120).regex(/^[a-zA-Z0-9:._-]+$/).optional(),
+    artifact_glob: z.string().max(200).optional(),
+  })
+  .strict();
+
+export const buildPatchSchema = z
+  .object({
+    status: z.enum(["running", "done", "failed"]).optional(),
+    logs: z.string().max(60000).optional(),
+    artifact_path: z.string().max(400).optional(),
+    error: z.string().max(4000).optional(),
+    // Ask for a signed upload slot in build-artifacts for this filename.
+    request_upload: z.string().regex(/^[a-zA-Z0-9._-]{1,160}$/).optional(),
+  })
+  .strict();
+
 export const listQuerySchema = z.object({
   name: z.string().max(128).optional(),
   platform: z.string().max(80).optional(),

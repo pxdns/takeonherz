@@ -1,0 +1,148 @@
+name: herz-build
+
+# Triggered by herz-api's POST /api/builds (workflow_dispatch).
+# Composes the requested packages into a platform checkout and runs its Gradle
+# build, then reports the result back to the API.
+#
+# Repo secrets required:
+#   HERZ_API_BASE       e.g. https://herz-api-gilt.vercel.app
+#   HERZ_WORKER_TOKEN   same value as the API's HERZ_WORKER_TOKEN env var
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        description: Build id from herz-api
+        required: true
+        type: string
+
+concurrency:
+  group: herz-build-${{ inputs.build_id }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      API: ${{ secrets.HERZ_API_BASE }}
+      TOKEN: ${{ secrets.HERZ_WORKER_TOKEN }}
+      BID: ${{ inputs.build_id }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Fetch build spec
+        id: spec
+        run: |
+          set -euo pipefail
+          curl -sf "$API/api/builds/$BID" -o spec.json
+          cat spec.json
+          jq -er '.build.platform'                         spec.json > .platform
+          jq -er '.build.subplatforms | join(" ")'         spec.json > .subs
+          jq -er '.build.packages[]'                        spec.json > .packages
+          jq -r  '.build.platform_dir  // ""'              spec.json > .platform_dir
+          jq -r  '.build.gradle_task   // "build"'         spec.json > .gradle_task
+          jq -r  '.build.artifact_glob // ""'              spec.json > .artifact_glob
+
+      - name: Resolve platform directory
+        id: dir
+        run: |
+          set -euo pipefail
+          DIR="$(cat .platform_dir)"
+          if [ -z "$DIR" ]; then
+            case "$(cat .platform)" in
+              eagler/1_8_8*)  DIR="1.8/Herz-1_8-Build" ;;
+              eagler/1_12_2*) DIR="1.12/Herz-1_12-Build" ;;
+              *) echo "Unknown platform, set platform_dir in the build request"; exit 1 ;;
+            esac
+          fi
+          test -d "$DIR" || { echo "platform dir '$DIR' not found in repo"; exit 1; }
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Mark running
+        run: |
+          curl -sf -X PATCH "$API/api/builds/$BID" \
+            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+            -d '{"status":"running"}'
+
+      - name: Download packages into <platform>/packages/
+        run: |
+          set -euo pipefail
+          DIR="${{ steps.dir.outputs.dir }}"
+          mkdir -p "$DIR/packages"
+          while read -r ref; do
+            [ -z "$ref" ] && continue
+            safe="$(echo "$ref" | tr '/:@' '___')"
+            echo "fetching $ref"
+            curl -sfL "$API/api/packages/$ref/download" -o "$DIR/packages/$safe.hpckg"
+          done < .packages
+          ls -la "$DIR/packages"
+
+      - name: Build
+        id: build
+        run: |
+          set -o pipefail
+          DIR="${{ steps.dir.outputs.dir }}"
+          TASK="$(cat .gradle_task)"
+          SUBS="$(cat .subs)"
+          # If subplatforms were given, target them (e.g. :teavm-js:build); else run TASK as-is.
+          ARGS=""
+          if [ -n "$SUBS" ] && [ "$TASK" = "build" ]; then
+            for s in $SUBS; do
+              [ "$s" = "common" ] && ARGS="$ARGS classes" || ARGS="$ARGS :$s:build"
+            done
+          else
+            ARGS="$TASK"
+          fi
+          echo "gradle args:$ARGS"
+          ( cd "$DIR" && ./gradlew --no-daemon --stacktrace $ARGS ) 2>&1 | tee build.log
+
+      - name: Collect artifact
+        if: success()
+        id: artifact
+        run: |
+          set -euo pipefail
+          DIR="${{ steps.dir.outputs.dir }}"
+          GLOB="$(cat .artifact_glob)"
+          # Default: anything that looks like a client bundle produced by the build.
+          # TODO: point this at the real teavm-js / EPK / offline-html output for your platform.
+          if [ -z "$GLOB" ]; then
+            GLOB="$DIR/**/build/**/*.epk $DIR/**/build/**/*_Offline_*.html $DIR/**/build/libs/*.jar"
+          fi
+          shopt -s globstar nullglob
+          FOUND=""
+          for pat in $GLOB; do for f in $pat; do FOUND="$f"; done; done
+          [ -n "$FOUND" ] || { echo "no artifact matched: $GLOB"; exit 1; }
+          echo "artifact: $FOUND"
+          NAME="herz-$(cat .platform | tr '/' '_')-$BID$(echo "$FOUND" | sed 's/.*\././')"
+          cp "$FOUND" "$NAME"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Upload artifact + mark done
+        if: success()
+        run: |
+          set -euo pipefail
+          NAME="${{ steps.artifact.outputs.name }}"
+          SLOT="$(curl -sf -X POST "$API/api/builds/$BID" \
+            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+            -d "{\"request_upload\":\"$NAME\"}")"
+          URL="$(echo "$SLOT" | jq -er '.upload.url')"
+          curl -sf -X PUT "$URL" -H "Content-Type: application/octet-stream" --data-binary "@$NAME"
+          curl -sf -X PATCH "$API/api/builds/$BID" \
+            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+            -d "$(jq -n --arg p "$NAME" --arg l "$(tail -c 8000 build.log 2>/dev/null)" \
+              '{status:"done", artifact_path:$p, logs:$l}')"
+
+      - name: Report failure
+        if: failure()
+        run: |
+          curl -s -X PATCH "$API/api/builds/$BID" \
+            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+            -d "$(jq -n --arg l "$(tail -c 8000 build.log 2>/dev/null || echo 'no build log')" \
+              '{status:"failed", error:"build failed — see logs", logs:$l}')" || true

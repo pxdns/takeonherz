@@ -18,6 +18,9 @@ const routes = [
   [/^(GET|DELETE)$/, /^\/api\/packages\/(.+?)\/?$/, "packages/[id].js", ["id"]],
   [/^(GET|POST)$/, /^\/api\/keys\/?$/, "keys/index.js", []],
   [/^(DELETE)$/, /^\/api\/keys\/(.+?)\/?$/, "keys/[key].js", ["key"]],
+  [/^(GET|POST)$/, /^\/api\/builds\/?$/, "builds/index.js", []],
+  [/^(GET)$/, /^\/api\/builds\/(.+)\/download\/?$/, "builds/[id]/download.js", ["id"]],
+  [/^(GET|POST|PATCH)$/, /^\/api\/builds\/(.+?)\/?$/, "builds/[id].js", ["id"]],
 ];
 
 const handlerCache = new Map();

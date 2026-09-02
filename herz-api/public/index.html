@@ -153,6 +153,11 @@
         <li><a class="sub" href="#keys-list">List</a></li>
         <li><a class="sub" href="#keys-revoke">Revoke</a></li>
 
+        <li><a class="section" href="#builds">Builds</a></li>
+        <li><a class="sub" href="#builds-create">Request a build</a></li>
+        <li><a class="sub" href="#builds-status">Status &amp; download</a></li>
+        <li><a class="sub" href="#builds-worker">How it runs</a></li>
+
         <li><a class="section" href="#health">Health</a></li>
       </ul>
     </nav>
@@ -160,7 +165,7 @@
 
   <main id="top">
     <h1>Herz API</h1>
-    <p class="lede">The package registry for Herz — publish, discover, and download Eaglercraft client packages.</p>
+    <p class="lede">The registry and build service for Herz — publish and resolve packages, and compile them into a client.</p>
     <div class="status" id="status"><span class="dot"></span><span id="status-text">checking status…</span></div>
 
     <section id="overview">
@@ -392,6 +397,50 @@
       <p>Pass the <code>herz_xxxxxxxx</code> prefix or the internal id. Revocation is permanent.</p>
       <pre><code>curl -X DELETE "https://herz-api-gilt.vercel.app/api/keys/herz_a24a0970" \
   -H "Authorization: Bearer adm_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"</code><button class="copy">copy</button></pre>
+    </section>
+
+    <section id="builds">
+      <h2>Builds</h2>
+      <p>A build request composes a set of published packages into a platform checkout and runs its Gradle build. The API can't compile Herz itself (no JDK, no Gradle, short timeout) — it records the job and dispatches a <strong>GitHub Actions</strong> workflow that has the toolchain and the platform source. The workflow drops each package's <code>.hpckg</code> into <code>&lt;platform&gt;/packages/</code>, runs Gradle (the compositer runs as part of <code>classes</code>), uploads the client artifact, and reports back.</p>
+
+      <div class="ep" id="builds-create"><span class="m">POST</span><span class="path">/api/builds</span><span class="auth-note">API key · publish</span></div>
+      <table>
+        <tr><th>Field</th><th>Required</th><th>Rules</th></tr>
+        <tr><td><code>platform</code></td><td>yes</td><td>e.g. <code>eagler/1_12_2</code>, <code>eagler/1_8_8</code></td></tr>
+        <tr><td><code>subplatforms</code></td><td>no</td><td>subset of <code>common teavm-js teavm-wasm_gc desktop</code>; default <code>["teavm-js"]</code></td></tr>
+        <tr><td><code>packages</code></td><td>yes</td><td>1–128 refs, each <code>"&lt;uuid&gt;:&lt;version&gt;"</code> (or <code>"name@version"</code>)</td></tr>
+        <tr><td><code>platform_dir</code></td><td>no</td><td>override the repo path to the platform build (else inferred from <code>platform</code>)</td></tr>
+        <tr><td><code>gradle_task</code></td><td>no</td><td>override the Gradle task (default derives from <code>subplatforms</code>)</td></tr>
+        <tr><td><code>artifact_glob</code></td><td>no</td><td>override where the workflow looks for the client output</td></tr>
+      </table>
+      <pre><code>curl -X POST "https://herz-api-gilt.vercel.app/api/builds" \
+  -H "Authorization: Bearer herz_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "platform": "eagler/1_12_2",
+    "subplatforms": ["teavm-js"],
+    "packages": ["eda3c056-927e-4218-a26b-e21596014c4f:0.0.1"]
+  }'</code><button class="copy">copy</button></pre>
+      <pre><code>{ "build": { "id": "…", "status": "queued", "dispatched_at": "…" } }</code><button class="copy">copy</button></pre>
+
+      <div class="ep" id="builds-status"><span class="m">GET</span><span class="path">/api/builds/:id</span><span class="auth-note">public</span></div>
+      <p>Poll for <code>status</code> — <code>queued → running → done | failed</code> — plus <code>logs</code> (tail of the Gradle output) and <code>artifact_url</code>.</p>
+      <pre><code>curl "https://herz-api-gilt.vercel.app/api/builds/&lt;id&gt;"</code><button class="copy">copy</button></pre>
+      <pre><code>{ "build": { "id": "…", "status": "done",
+  "artifact_url": "https://…/build-artifacts/…", "logs": "&gt; Task :teavm-js:build …" } }</code><button class="copy">copy</button></pre>
+      <div class="ep"><span class="m">GET</span><span class="path">/api/builds/:id/download</span><span class="auth-note">public</span></div>
+      <p><code>302</code> to the compiled client. <code>409</code> while the build is still <code>queued</code> / <code>running</code>.</p>
+      <pre><code>curl -sL "https://herz-api-gilt.vercel.app/api/builds/&lt;id&gt;/download" -o client.zip</code><button class="copy">copy</button></pre>
+      <div class="ep"><span class="m">GET</span><span class="path">/api/builds</span><span class="auth-note">public</span></div>
+      <p>Recent builds, newest first (<code>?page=</code>, <code>?limit=</code>).</p>
+
+      <div class="ep" id="builds-worker"><span class="m">NOTE</span><span class="path">How it runs</span></div>
+      <ul class="body">
+        <li><code>POST /api/builds</code> inserts the job and fires <code>workflow_dispatch</code> on <code>herz-build.yml</code> with the build id.</li>
+        <li>The workflow reports back to <code>PATCH /api/builds/:id</code> using a shared <code>HERZ_WORKER_TOKEN</code> — <code>running</code>, then <code>done</code> (with the artifact) or <code>failed</code> (with logs).</li>
+        <li>Requires on the API: <code>GITHUB_TOKEN</code> (Actions: write), <code>GITHUB_REPO</code>, <code>HERZ_WORKER_TOKEN</code>. On the repo: secrets <code>HERZ_API_BASE</code>, <code>HERZ_WORKER_TOKEN</code>.</li>
+        <li>The final artifact-collection step in the workflow is a <code>TODO</code> — point <code>artifact_glob</code> at your platform's real client output (EPK / offline HTML / JS bundle).</li>
+      </ul>
     </section>
 
     <section id="health">
