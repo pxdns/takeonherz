@@ -2,12 +2,12 @@ import { route, json, fail, readJson, clientIp, HttpError } from "../../lib/http
 import { db, ARTIFACT_BUCKET } from "../../lib/supabase.js";
 import { requireApiKey } from "../../lib/auth.js";
 import { limit } from "../../lib/ratelimit.js";
-import { parse, publishSchema, listQuerySchema } from "../../lib/validate.js";
+import { parse, publishSchema, listQuerySchema, manifestOf, KNOWN_PERMISSIONS } from "../../lib/validate.js";
 
 const PUBLIC_COLUMNS =
   "id, package_name, package_version, herz_version, uuid, authors, description, " +
-  "platform_target, platform_target_version, platform_author, permissions, " +
-  "download_url, published_at";
+  "platform_target, platform_target_version, platform_author, resource_folders, " +
+  "dependencies, permissions, assets, download_url, published_at";
 
 export default route({
   GET: async (req, res) => {
@@ -36,7 +36,9 @@ export default route({
     const key = await requireApiKey(req, "publish");
     await limit(`publish:${key.id}`, 30, 20); // 30 burst, +1 per 20s
 
+    // Body is a herz-package.json manifest (+ optional artifact_filename).
     const body = parse(publishSchema, await readJson(req));
+    const manifest = manifestOf(body);
 
     if (!body.authors.includes(key.author)) {
       throw new HttpError(
@@ -44,6 +46,8 @@ export default route({
         `API key publishes as "${key.author}", which is not in the package's authors list`,
       );
     }
+
+    const unknownPerms = body.permissions.filter((p) => !KNOWN_PERMISSIONS.includes(p));
 
     const { data: existing, error: dupErr } = await db()
       .from("packages")
@@ -60,7 +64,7 @@ export default route({
       );
     }
 
-    // Optional artifact upload slot.
+    // Optional .hpckg upload slot.
     let upload = null;
     let downloadUrl = null;
     if (body.artifact_filename) {
@@ -76,7 +80,7 @@ export default route({
         url: signed.signedUrl,
         token: signed.token,
         path,
-        note: "Upload the artifact to this URL, then it is served from download_url.",
+        note: "PUT the .hpckg bytes here, then it is served from download_url.",
       };
     }
 
@@ -87,12 +91,15 @@ export default route({
       uuid: body.uuid,
       authors: body.authors,
       description: body.description,
-      platform_target: body.platform_target ?? null,
-      platform_target_version: body.platform_target_version ?? null,
-      platform_author: body.platform_author ?? null,
+      platform_target: body.platformTarget,
+      platform_target_version: body.platformTargetVersion,
+      platform_author: body.platformAuthor,
+      resource_folders: body.resourceFolders,
+      dependencies: body.dependencies,
       permissions: body.permissions,
+      assets: body.assets,
       download_url: downloadUrl,
-      manifest: body.manifest ?? body,
+      manifest,
       published_by: key.id,
     };
 
@@ -102,7 +109,11 @@ export default route({
       throw new HttpError(500, error.message);
     }
 
-    json(res, 201, { package: data, upload });
+    json(res, 201, {
+      package: data,
+      upload,
+      ...(unknownPerms.length ? { warnings: [`unknown permissions: ${unknownPerms.join(", ")}`] } : {}),
+    });
   },
 });
 

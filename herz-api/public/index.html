@@ -165,10 +165,11 @@
 
     <section id="overview">
       <h2>Overview</h2>
-      <p>The Herz API stores <strong>package metadata</strong> in Postgres and <strong>package artifacts</strong> (jars / EPKs) in object storage. Reads are public; publishing and deleting require an API key.</p>
+      <p>The Herz API is the registry for Herz packages. It stores each package's <strong>manifest</strong> (<code>herz-package.json</code>) in Postgres and its <strong><code>.hpckg</code> artifact</strong> in object storage, so the build tooling can resolve a dependency by <code>uuid</code> + version and pull the artifact instead of packages being shared by hand. Reads are public; publishing and deleting require an API key.</p>
       <ul class="body">
         <li>Responses are JSON. Request bodies must be <code>Content-Type: application/json</code>.</li>
-        <li>A package is identified by <code>name@version</code>, by its Herz <code>uuid</code>, or by its internal id.</li>
+        <li>A package is identified by <code>package_name@package_version</code>, by its <code>uuid</code>, or by its internal id.</li>
+        <li>The publish body <em>is</em> a <code>herz-package.json</code> manifest — camelCase keys (<code>platformTarget</code>, <code>resourceFolders</code>, …), matching the <code>HerzPackage</code> record the compositer reads.</li>
         <li>Published versions are <strong>immutable</strong> — re-publishing <code>name@version</code> returns <code>409</code>. Publish a new version instead.</li>
         <li>CORS is open (<code>*</code>) for all endpoints.</li>
       </ul>
@@ -225,102 +226,139 @@
     <section id="packages">
       <h2>Packages</h2>
 
+      <p>A published record is a <strong>Herz package manifest</strong> (<code>herz-package.json</code>, the <code>HerzPackage</code> record read by the compositer) plus registry metadata (<code>id</code>, <code>published_at</code>, <code>download_url</code>). Manifest keys are camelCase — <code>platformTarget</code>, <code>platformTargetVersion</code>, <code>platformAuthor</code>, <code>resourceFolders</code> — exactly as the compositer expects.</p>
+
       <div class="ep" id="list"><span class="m">GET</span><span class="path">/api/packages</span><span class="auth-note">public</span></div>
       <p>List packages, newest first. All query parameters are optional.</p>
       <table>
         <tr><th>Param</th><th>Type</th><th>Notes</th></tr>
-        <tr><td><code>name</code></td><td>string</td><td>Substring match on package name</td></tr>
-        <tr><td><code>platform</code></td><td>string</td><td>Exact match on <code>platform_target</code></td></tr>
+        <tr><td><code>name</code></td><td>string</td><td>Substring match on package name (e.g. <code>ada:</code> or <code>core</code>)</td></tr>
+        <tr><td><code>platform</code></td><td>string</td><td>Exact match on <code>platformTarget</code>, e.g. <code>eagler/1_8_8</code></td></tr>
         <tr><td><code>author</code></td><td>string</td><td>Packages listing this author</td></tr>
         <tr><td><code>limit</code></td><td>integer</td><td>1–100, default 20</td></tr>
         <tr><td><code>page</code></td><td>integer</td><td>1-based, default 1</td></tr>
       </table>
-      <pre><code>curl "https://herz-api-gilt.vercel.app/api/packages?platform=eaglercraft&amp;limit=10"</code><button class="copy">copy</button></pre>
+      <pre><code>curl "https://herz-api-gilt.vercel.app/api/packages?platform=eagler/1_8_8&amp;limit=10"</code><button class="copy">copy</button></pre>
       <pre><code>{
   "packages": [
     {
       "id": "2dd9f557-7c43-48f3-b9ea-1a1e94b54525",
-      "package_name": "my-pkg",
-      "package_version": "1.0.0",
-      "herz_version": "0.1.0",
-      "uuid": "my-uuid-1234",
-      "authors": ["pxdns"],
-      "description": [],
-      "platform_target": "eaglercraft",
-      "platform_target_version": "1.8.8",
-      "platform_author": null,
-      "permissions": [],
-      "download_url": null,
-      "published_at": "2026-09-01T23:44:21.708Z"
+      "package_name": "ada:example_package",
+      "package_version": "0.0.1",
+      "herz_version": "0.0.0",
+      "uuid": "eda3c056-927e-4218-a26b-e21596014c4f",
+      "authors": ["Example Author"],
+      "description": ["A mod for modders!!!"],
+      "platform_target": "eagler/1_8_8",
+      "platform_target_version": "u53",
+      "platform_author": "lax1dude",
+      "resource_folders": ["herz"],
+      "dependencies": { "ada:core": "f237331c-…:0.1.0" },
+      "permissions": ["render", "input"],
+      "assets": [],
+      "download_url": "https://…/package-artifacts/eda3c056-…/0.0.1/ada_example_package-0.0.1.hpckg",
+      "published_at": "2026-09-02T09:10:00.000Z"
     }
   ],
   "page": 1,
   "limit": 10
 }</code><button class="copy">copy</button></pre>
+      <p class="lede" style="font-size:13px">List rows use snake_case column names for the flat fields. The full camelCase manifest is on the single-package response below.</p>
 
       <div class="ep" id="get"><span class="m">GET</span><span class="path">/api/packages/:id</span><span class="auth-note">public</span></div>
-      <p><code>:id</code> is <code>name@version</code>, a Herz <code>uuid</code>, or an internal id. Returns the full record, including the stored <code>manifest</code>.</p>
-      <pre><code>curl "https://herz-api-gilt.vercel.app/api/packages/my-pkg@1.0.0"</code><button class="copy">copy</button></pre>
-      <pre><code>{ "package": { "id": "…", "package_name": "my-pkg", "manifest": { … }, … } }</code><button class="copy">copy</button></pre>
+      <p><code>:id</code> is <code>name@version</code> (e.g. <code>ada:example_package@0.0.1</code>), the package <code>uuid</code>, or the internal id. Returns the full record, including <code>manifest</code> — the verbatim <code>herz-package.json</code>.</p>
+      <pre><code>curl "https://herz-api-gilt.vercel.app/api/packages/ada:example_package@0.0.1"</code><button class="copy">copy</button></pre>
+      <pre><code>{
+  "package": {
+    "id": "…", "package_name": "ada:example_package", "download_url": "…/…hpckg",
+    "manifest": {
+      "herz_version": "0.0.0",
+      "package_name": "ada:example_package",
+      "package_version": "0.0.1",
+      "uuid": "eda3c056-927e-4218-a26b-e21596014c4f",
+      "authors": ["Example Author"],
+      "description": ["A mod for modders!!!"],
+      "platformTarget": "eagler/1_8_8",
+      "platformTargetVersion": "u53",
+      "platformAuthor": "lax1dude",
+      "resourceFolders": ["herz"],
+      "dependencies": { "ada:core": "f237331c-…:0.1.0" },
+      "permissions": ["render", "input"],
+      "assets": []
+    }
+  }
+}</code><button class="copy">copy</button></pre>
 
       <div class="ep" id="publish"><span class="m">POST</span><span class="path">/api/packages</span><span class="auth-note">API key · publish</span></div>
-      <p>Register a new package version. The body is validated strictly — unknown top-level fields are rejected.</p>
+      <p>Register a new package version. <strong>The request body is the package's <code>herz-package.json</code></strong>, optionally plus <code>artifact_filename</code>. Unknown keys are ignored (not rejected), so newer manifest fields never block a publish.</p>
       <table>
         <tr><th>Field</th><th>Required</th><th>Rules</th></tr>
-        <tr><td><code>package_name</code></td><td>yes</td><td>1–64 chars, <code>[a-z0-9._-]</code>, must start &amp; end alphanumeric</td></tr>
-        <tr><td><code>package_version</code></td><td>yes</td><td>1–64 chars, <code>[A-Za-z0-9.+_-]</code>, starts alphanumeric</td></tr>
-        <tr><td><code>herz_version</code></td><td>yes</td><td>same rules as <code>package_version</code></td></tr>
-        <tr><td><code>uuid</code></td><td>yes</td><td>4–128 chars — the Herz package uuid</td></tr>
+        <tr><td><code>herz_version</code></td><td>yes</td><td>version string, e.g. <code>0.0.0</code></td></tr>
+        <tr><td><code>package_name</code></td><td>yes</td><td><code>namespace:name</code> (or bare <code>name</code>), lowercase <code>[a-z0-9._-]</code></td></tr>
+        <tr><td><code>package_version</code></td><td>yes</td><td>version string, e.g. <code>0.0.1</code></td></tr>
+        <tr><td><code>uuid</code></td><td>yes</td><td>a UUID — the package's stable id</td></tr>
         <tr><td><code>authors</code></td><td>yes</td><td>1–32 strings; must include your API key's author</td></tr>
         <tr><td><code>description</code></td><td>no</td><td>array of strings (lines); default <code>[]</code></td></tr>
-        <tr><td><code>platform_target</code></td><td>no</td><td>≤ 80 chars</td></tr>
-        <tr><td><code>platform_target_version</code></td><td>no</td><td>≤ 80 chars</td></tr>
-        <tr><td><code>platform_author</code></td><td>no</td><td>≤ 80 chars</td></tr>
-        <tr><td><code>permissions</code></td><td>no</td><td>array of strings; default <code>[]</code></td></tr>
-        <tr><td><code>artifact_filename</code></td><td>no</td><td><code>[A-Za-z0-9._-]</code>, ≤ 120 chars — enables the upload slot</td></tr>
-        <tr><td><code>manifest</code></td><td>no</td><td>arbitrary object; stored verbatim. If omitted, the whole body is stored.</td></tr>
+        <tr><td><code>platformTarget</code></td><td>yes</td><td>e.g. <code>eagler/1_8_8</code> — must match the platform being built</td></tr>
+        <tr><td><code>platformTargetVersion</code></td><td>yes</td><td>e.g. <code>u53</code></td></tr>
+        <tr><td><code>platformAuthor</code></td><td>yes</td><td>e.g. <code>lax1dude</code></td></tr>
+        <tr><td><code>resourceFolders</code></td><td>no</td><td>array of folder names inside the <code>.hpckg</code>; default <code>[]</code></td></tr>
+        <tr><td><code>dependencies</code></td><td>no</td><td>object <code>{ label: "uuid:version" }</code>; compositer resolves these by uuid + version; default <code>{}</code></td></tr>
+        <tr><td><code>permissions</code></td><td>no</td><td>array; known: <code>network render input config assets</code>. Unknown values are accepted but returned as a warning; default <code>[]</code></td></tr>
+        <tr><td><code>assets</code></td><td>no</td><td>array of <code>{ "type", "source", "target" }</code>; <code>type</code> ∈ <code>texture sound lang resource</code>; default <code>[]</code></td></tr>
+        <tr><td><code>artifact_filename</code></td><td>no</td><td>API-only. Must end <code>.hpckg</code>. Presence enables the upload slot.</td></tr>
       </table>
       <pre><code>curl -X POST "https://herz-api-gilt.vercel.app/api/packages" \
   -H "Authorization: Bearer herz_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" \
   -H "Content-Type: application/json" \
   -d '{
-    "package_name": "my-pkg",
-    "package_version": "1.0.0",
-    "herz_version": "0.1.0",
-    "uuid": "my-uuid-1234",
+    "herz_version": "0.0.0",
+    "package_name": "ada:example_package",
+    "package_version": "0.0.1",
+    "uuid": "eda3c056-927e-4218-a26b-e21596014c4f",
     "authors": ["pxdns"],
-    "description": ["A demo package."],
-    "platform_target": "eaglercraft",
-    "platform_target_version": "1.8.8"
+    "description": ["A mod for modders!!!"],
+    "platformTarget": "eagler/1_8_8",
+    "platformTargetVersion": "u53",
+    "platformAuthor": "lax1dude",
+    "resourceFolders": ["herz"],
+    "dependencies": { "ada:core": "f237331c-60f8-4fe5-98c2-c14fbc4ed143:0.1.0" },
+    "permissions": ["render", "input"],
+    "assets": [
+      { "type": "texture", "source": "herz/logo.png", "target": "assets/minecraft/textures/logo.png" }
+    ],
+    "artifact_filename": "ada_example_package-0.0.1.hpckg"
   }'</code><button class="copy">copy</button></pre>
-      <p><code>201 Created</code>:</p>
-      <pre><code>{ "package": { "id": "…", "package_name": "my-pkg", … }, "upload": null }</code><button class="copy">copy</button></pre>
+      <p><code>201 Created</code> — <code>package</code> is the stored row, <code>upload</code> is the signed slot (or <code>null</code>), <code>warnings</code> appears only for unknown permission values:</p>
+      <pre><code>{ "package": { "id": "…", "package_name": "ada:example_package", … },
+  "upload": { "method": "PUT", "url": "https://…", "token": "…", "path": "…" } }</code><button class="copy">copy</button></pre>
 
-      <div class="ep" id="artifacts"><span class="m">FLOW</span><span class="path">Uploading an artifact</span></div>
+      <div class="ep" id="artifacts"><span class="m">FLOW</span><span class="path">The .hpckg artifact</span></div>
+      <p>A package artifact is a <code>.hpckg</code> file — a zip the compositer unpacks and composes into a client. It contains <code>herz-package.json</code>, <code>mixins.common.json</code>, one <code>&lt;subplatform&gt;.jar</code> per target (each holding <code>package-part.json</code>), and any <code>resourceFolders</code> / asset files.</p>
       <ol class="body">
-        <li>Include <code>"artifact_filename"</code> in the publish body.</li>
-        <li>The <code>201</code> response's <code>upload</code> object contains a signed <code>PUT</code> URL.</li>
-        <li><code>PUT</code> the raw file bytes to <code>upload.url</code>.</li>
-        <li>The file is then served publicly from the package's <code>download_url</code>.</li>
+        <li>Include <code>"artifact_filename"</code> (ending <code>.hpckg</code>) in the publish body.</li>
+        <li>The <code>201</code> response's <code>upload</code> object holds a signed <code>PUT</code> URL, valid ~2 hours.</li>
+        <li><code>PUT</code> the <code>.hpckg</code> bytes to <code>upload.url</code>.</li>
+        <li>It is then served publicly from the package's <code>download_url</code>.</li>
       </ol>
-      <pre><code>// publish response
-"upload": {
+      <pre><code>"upload": {
   "method": "PUT",
   "url": "https://…supabase.co/storage/v1/object/upload/sign/…",
   "token": "…",
-  "path": "my-uuid-1234/1.0.0/my-pkg-1.0.0.jar"
+  "path": "eda3c056-…/0.0.1/ada_example_package-0.0.1.hpckg"
 }</code><button class="copy">copy</button></pre>
       <pre><code>curl -X PUT "&lt;upload.url&gt;" \
-  -H "Content-Type: application/java-archive" \
-  --data-binary @./my-pkg-1.0.0.jar</code><button class="copy">copy</button></pre>
+  -H "Content-Type: application/zip" \
+  --data-binary @./ada_example_package-0.0.1.hpckg</code><button class="copy">copy</button></pre>
 
       <div class="ep" id="download"><span class="m">GET</span><span class="path">/api/packages/:id/download</span><span class="auth-note">public</span></div>
-      <p><code>302</code> redirect to the artifact. <code>404</code> if the package has no artifact.</p>
-      <pre><code>curl -L "https://herz-api-gilt.vercel.app/api/packages/my-pkg@1.0.0/download" -o my-pkg.jar</code><button class="copy">copy</button></pre>
+      <p><code>302</code> redirect to the <code>.hpckg</code>. <code>404</code> if the package has no artifact.</p>
+      <pre><code>curl -L "https://herz-api-gilt.vercel.app/api/packages/ada:example_package@0.0.1/download" \
+  -o ada_example_package-0.0.1.hpckg</code><button class="copy">copy</button></pre>
 
       <div class="ep" id="delete"><span class="m">DELETE</span><span class="path">/api/packages/:id</span><span class="auth-note">API key · delete &nbsp;/&nbsp; admin</span></div>
-      <p>Removes the version and best-effort deletes its stored artifact. A <code>herz_</code> key must have the <code>delete</code> scope <em>and</em> be an author of the package; the admin token may delete anything.</p>
-      <pre><code>curl -X DELETE "https://herz-api-gilt.vercel.app/api/packages/my-pkg@1.0.0" \
+      <p>Removes the version and best-effort deletes its stored <code>.hpckg</code>. A <code>herz_</code> key must have the <code>delete</code> scope <em>and</em> be an author of the package; the admin token may delete anything.</p>
+      <pre><code>curl -X DELETE "https://herz-api-gilt.vercel.app/api/packages/ada:example_package@0.0.1" \
   -H "Authorization: Bearer herz_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"</code><button class="copy">copy</button></pre>
       <pre><code>{ "deleted": "2dd9f557-7c43-48f3-b9ea-1a1e94b54525" }</code><button class="copy">copy</button></pre>
     </section>

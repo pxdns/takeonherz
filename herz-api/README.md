@@ -5,8 +5,9 @@ The package registry for Herz. Vercel serverless functions backed by Supabase
 
 - **Reads** are public.
 - **Publishing / deleting** requires a per-author API key (`herz_…`), rate-limited.
-- **Artifacts** (jars / EPKs) are uploaded straight to Supabase Storage via a
-  signed URL, so they never pass through the API's request-body limit.
+- **Artifacts** (`.hpckg` files — zips the compositer unpacks) are uploaded
+  straight to Supabase Storage via a signed URL, so they never pass through the
+  API's request-body limit.
 
 ## Endpoints
 
@@ -22,22 +23,33 @@ The package registry for Herz. Vercel serverless functions backed by Supabase
 | `POST` | `/api/keys` | admin | Mint a key — returned once |
 | `DELETE` | `/api/keys/:keyPrefixOrId` | admin | Revoke a key |
 
-`POST /api/packages` body (see `lib/validate.js` for the exact schema):
+`POST /api/packages` body **is a `herz-package.json` manifest** (the `HerzPackage`
+record from `Herz-Compile/manifest`) plus one optional API-only field. Unknown
+keys are stripped, not rejected. See `lib/validate.js` for the exact schema.
 
 ```jsonc
 {
-  "package_name": "my-package",
-  "package_version": "1.0.0",
-  "herz_version": "0.1.0",
-  "uuid": "…herz uuid…",
-  "authors": ["lax1dude"],          // must include the API key's author
-  "description": ["line one"],
-  "platform_target": "eaglercraft",
-  "platform_target_version": "1.8.8",
-  "permissions": [],
-  "artifact_filename": "my-package-1.0.0.jar"  // optional; enables the upload slot
+  "herz_version": "0.0.0",
+  "package_name": "ada:example_package",   // "namespace:name"
+  "package_version": "0.0.1",
+  "uuid": "eda3c056-927e-4218-a26b-e21596014c4f",
+  "authors": ["lax1dude"],                 // must include the API key's author
+  "description": ["A mod for modders!!!"],
+  "platformTarget": "eagler/1_8_8",        // camelCase — as the compositer reads it
+  "platformTargetVersion": "u53",
+  "platformAuthor": "lax1dude",
+  "resourceFolders": ["herz"],
+  "dependencies": { "ada:core": "f237331c-…:0.1.0" },  // { label: "uuid:version" }
+  "permissions": ["render", "input"],      // known: network render input config assets
+  "assets": [
+    { "type": "texture", "source": "herz/logo.png", "target": "assets/minecraft/textures/logo.png" }
+  ],
+  "artifact_filename": "ada_example_package-0.0.1.hpckg"  // optional; must end .hpckg
 }
 ```
+
+Flat columns in the DB stay snake_case (`platform_target`, `resource_folders`);
+`GET /api/packages/:id` returns the verbatim camelCase manifest under `manifest`.
 
 When `artifact_filename` is present the `201` response includes:
 
@@ -87,7 +99,7 @@ Then:
 curl -X POST http://localhost:3000/api/packages \
   -H "Authorization: Bearer herz_…" \
   -H "Content-Type: application/json" \
-  -d '{"package_name":"demo","package_version":"1.0.0","herz_version":"0.1.0","uuid":"demo-uuid","authors":["lax1dude"]}'
+  -d '{"herz_version":"0.0.0","package_name":"ada:demo","package_version":"0.0.1","uuid":"eda3c056-927e-4218-a26b-e21596014c4f","authors":["lax1dude"],"platformTarget":"eagler/1_8_8","platformTargetVersion":"u53","platformAuthor":"lax1dude"}'
 ```
 
 ## Deploy to Vercel

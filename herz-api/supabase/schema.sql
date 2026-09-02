@@ -6,25 +6,35 @@ create extension if not exists "pgcrypto";
 -- ---------------------------------------------------------------------------
 -- packages
 -- ---------------------------------------------------------------------------
+-- Flat columns mirror fields of the Herz package manifest (herz-package.json)
+-- for indexing / filtering; `manifest` holds the verbatim manifest object.
+-- Manifest keys are camelCase (platformTarget, resourceFolders, …); the columns
+-- here are snake_case per SQL convention and mapped by the API.
 create table if not exists packages (
   id              uuid primary key default gen_random_uuid(),
-  package_name    text not null,
+  package_name    text not null,          -- "namespace:name", e.g. ada:example_package
   package_version text not null,
   herz_version    text not null,
-  uuid            text not null,
+  uuid            text not null,          -- package uuid (manifest "uuid")
   authors         text[] not null default '{}',
   description     text[] not null default '{}',
-  platform_target          text,
-  platform_target_version  text,
-  platform_author          text,
-  permissions     text[] not null default '{}',
-  download_url    text,
-  manifest        jsonb,
+  platform_target          text,          -- manifest.platformTarget,  e.g. eagler/1_8_8
+  platform_target_version  text,          -- manifest.platformTargetVersion, e.g. u53
+  platform_author          text,          -- manifest.platformAuthor
+  resource_folders text[] not null default '{}',   -- manifest.resourceFolders
+  dependencies    jsonb  not null default '{}',    -- manifest.dependencies { label: "uuid:version" }
+  permissions     text[] not null default '{}',    -- manifest.permissions
+  assets          jsonb  not null default '[]',    -- manifest.assets [{type,source,target}]
+  download_url    text,                   -- public URL of the .hpckg artifact
+  manifest        jsonb,                  -- verbatim herz-package.json
   published_by    uuid,
   published_at    timestamptz not null default now()
 );
 
 alter table packages add column if not exists published_by uuid;
+alter table packages add column if not exists resource_folders text[] not null default '{}';
+alter table packages add column if not exists dependencies jsonb not null default '{}';
+alter table packages add column if not exists assets jsonb not null default '[]';
 
 create unique index if not exists packages_name_version_idx
   on packages (package_name, package_version);
